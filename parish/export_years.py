@@ -21,6 +21,7 @@ Nothing here needs editing from year to year.
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,29 +95,33 @@ def week_name(date):
     return ordinal((date - pentecost).days // 7) + ' Sunday after Pentecost'
 
 
+# Titles that only name the day of the week ("Tuesday of the 27th week after
+# Pentecost", "31st Sunday after Pentecost"). The calendar shows the week on its
+# own line, so these are not repeated as the day's feast.
+FILLER = re.compile(r'^(\d+(st|nd|rd|th) Sunday after Pentecost|(Mon|Tues|Wednes|Thurs|Fri|Satur)day of the \d+(st|nd|rd|th) week after Pentecost)$')
+
+
 def feast_and_rank(day):
-    titles = [t for t in (getattr(day, 'titles', None) or []) if t]
+    titles = [t for t in (getattr(day, 'titles', None) or []) if t and not FILLER.match(t.strip())]
     feasts = [f for f in (getattr(day, 'feasts', None) or []) if f]
     level = int(getattr(day, 'feast_level', 0) or 0)
     sunday = day.gregorian_date.weekday() == 6
-    if (sunday or -9 < day.pdist < 7) and titles:
-        name = '; '.join(titles)
-        if feasts and feasts[0] not in name:
-            name += '; ' + '; '.join(feasts)
-    elif feasts:
-        name = '; '.join(feasts)
-    elif titles:
-        name = '; '.join(titles)
-    else:
-        return '', ''
-    # A week name is shown on its own line above the week, so it is not repeated as the feast.
-    if 'Sunday after Pentecost' in name and not feasts:
-        return '', ''
-    if level >= 7 or day.pdist == 0:
-        return name, 'great'
-    if level >= 3 or sunday:
-        return name, 'feast'
-    return name, ''
+    names = []
+    for name in ((titles + feasts) if (sunday or -9 < day.pdist < 7) else (feasts or titles)):
+        if not any(name in seen or seen in name for seen in names):
+            names.append(name)
+    if names:
+        name = '; '.join(names)
+        if level >= 7 or day.pdist == 0:
+            return name, 'great'
+        if level >= 3 or sunday:
+            return name, 'feast'
+        return name, ''
+    # No feast named, but a saint of some rank: the first saint, shown as an ordinary line.
+    saints = [x for x in (getattr(day, 'saints', None) or []) if x]
+    if level >= 3 and saints:
+        return saints[0], ''
+    return '', ''
 
 
 def calculated_readings(day):
@@ -129,8 +134,13 @@ def calculated_readings(day):
 
 
 def oca_readings(year):
-    path = os.path.join(ROOT, 'data', 'oca_raw', 'readings-%d.json' % year)
-    if not os.path.exists(path):
+    # The job copies oca.org's tables next to this script (parish/oca_raw),
+    # because orthocal's Docker image leaves its data folder out.
+    for folder in (os.path.join(HERE, 'oca_raw'), os.path.join(ROOT, 'data', 'oca_raw')):
+        path = os.path.join(folder, 'readings-%d.json' % year)
+        if os.path.exists(path):
+            break
+    else:
         return {}
     with open(path, encoding='utf-8') as handle:
         raw = json.load(handle)
