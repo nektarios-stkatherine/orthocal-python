@@ -51,7 +51,8 @@ jobs:
 
       - name: Write the year files
         run: |
-          mkdir -p parish/data
+          mkdir -p parish/data parish/oca_raw
+          cp orthocal-source/data/oca_raw/readings-*.json parish/oca_raw/ || true
           docker run --rm --network none -v "$PWD/parish:/orthocal/parish" orthocal-parish python parish/export_years.py
 
       - name: Check the files
@@ -72,6 +73,7 @@ jobs:
           date -u +"%Y-%m-%d %H:%M UTC" > parish/data/last-run.txt
           git config user.name "parish-church-year"
           git config user.email "actions@users.noreply.github.com"
+          rm -rf parish/oca_raw
           git add parish/data
           git commit -m "Church-year files, $(date -u +%Y-%m-%d)"
           git push
