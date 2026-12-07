@@ -1,17 +1,17 @@
 {
- "made": "2026-12-07T21:53:52+00:00",
+ "made": "2026-12-07T21:58:06+00:00",
  "years": {
   "2025": {
    "days": 365,
-   "readings_from_oca_org": false
+   "readings_from_oca_org": true
   },
   "2026": {
    "days": 365,
-   "readings_from_oca_org": false
+   "readings_from_oca_org": true
   },
   "2027": {
    "days": 365,
-   "readings_from_oca_org": false
+   "readings_from_oca_org": true
   }
  },
  "problems": []
