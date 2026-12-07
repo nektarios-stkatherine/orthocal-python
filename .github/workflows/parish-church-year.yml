@@ -1,0 +1,77 @@
+# St. Katherine: makes the church-year files the parish website reads.
+#
+# What it does, on the 1st of every month and whenever "Run workflow" is pressed:
+#   1. gets the current orthocal code from its author (so new years of oca.org
+#      readings arrive by themselves)
+#   2. builds it the way its author does (its own Dockerfile)
+#   3. runs parish/export_years.py inside it, which writes
+#      parish/data/<last year>.json, <this year>.json and <next year>.json
+#   4. saves those files back into this repository
+#
+# The website fetches the files from parish/data. Nobody needs to touch this
+# from year to year.
+#
+# If the author's repository ever goes away, change ORTHOCAL_SOURCE below to
+# this repository's own name: the fork holds a full copy of the code.
+
+name: Parish church-year files
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 10 1 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: parish-church-year
+  cancel-in-progress: false
+
+env:
+  ORTHOCAL_SOURCE: brianglass/orthocal-python
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get this repository
+        uses: actions/checkout@v7
+
+      - name: Get the current orthocal code
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.ORTHOCAL_SOURCE }}
+          path: orthocal-source
+          persist-credentials: false
+
+      - name: Build orthocal
+        run: docker build -t orthocal-parish orthocal-source
+
+      - name: Write the year files
+        run: |
+          mkdir -p parish/data
+          docker run --rm --network none -v "$PWD/parish:/orthocal/parish" orthocal-parish python parish/export_years.py
+
+      - name: Check the files
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" parish
+          python3 - <<'EOF'
+          import datetime, json
+          year = datetime.date.today().year
+          for y in (year - 1, year, year + 1):
+              days = json.load(open('parish/data/%d.json' % y, encoding='utf-8'))
+              filled = sum(1 for d in days.values() if d.get('fast'))
+              print(y, len(days), 'days,', filled, 'with a fasting line')
+              assert len(days) >= 365 and filled >= 360, 'year %d looks incomplete' % y
+          EOF
+
+      - name: Save the files into this repository
+        run: |
+          date -u +"%Y-%m-%d %H:%M UTC" > parish/data/last-run.txt
+          git config user.name "parish-church-year"
+          git config user.email "actions@users.noreply.github.com"
+          git add parish/data
+          git commit -m "Church-year files, $(date -u +%Y-%m-%d)"
+          git push
